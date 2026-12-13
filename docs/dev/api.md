@@ -113,6 +113,7 @@ HttpOnly Cookie，因此不需要為了圖片顯示而公開幼兒照片。
 | 方法 | 路徑 | 說明 |
 |------|------|------|
 | GET | `/overview` | admin：園所結構、編制、名單、相本、待遷移狀態，以及 `work_slots`／可用模板／可切鎖的 `semester_periods`；`work_slots` 含目前學期全部工作格，加上已結束學期中該期別未鎖的補建入口；owner 只從該班目前老師選擇 |
+| GET | `/roster-sync` | admin：每日名冊同步最近一次的結果（`ran_at`、`is_stale`、`error`、`pending`、`recent_joined`）；從未執行過時 `ran_at` 為 null。契約見 [websystem-roster-sync-v1](../specs/websystem-roster-sync-v1.md#結果怎麼被看見) |
 | GET | `/my-classrooms` | admin 全部；`teacher\|supervisor` 回目前任教班級與 active 主管 scope 聯集，另含已結束學期中該期別未鎖、且編制因學期輪替結束的班（補建入口，只帶未鎖的 `work_slots`），另回 `permissions.can_view_supervisor_reports`；其他角色 403 |
 | GET | `/semesters` | admin／art_team：正式學期及其 ordered 期別（含各期建立相本鎖狀態）；供模板與新學期設定使用 |
 | PATCH | `/semesters/{id}/periods/{semester_period_id}` | admin 切換該學期期別的建立相本鎖；body `album_creation_locked`。鎖住後全園都不能再開這一期的新相本，既有相本不受影響；已結束學期可切換（補建用），已取消學期回 409 `semester_not_lockable`。重複上鎖／解鎖冪等。契約見 [period-album-creation-lock-v1](../specs/period-album-creation-lock-v1.md) |
@@ -168,7 +169,7 @@ HttpOnly Cookie，因此不需要為了圖片顯示而公開幼兒照片。
 |------|------|------|
 | GET | `/` | 依角色過濾的專案清單 |
 | GET | `/archive` | 30 天封存區 |
-| GET / PATCH / DELETE | `/{id}` | 詳情（含學生，每生含 `completed_at`）/ 改名（失效舊輸出；不受任何完成狀態限制）/ 軟刪封存 |
+| GET / PATCH / DELETE | `/{id}` | 詳情（含學生，每生含 `completed_at`；`addable_roster_children` 是班級名單上這一期還沒有任何相本收錄、現在就能走 `students/from-roster` 補進來的孩子，相本已完成時固定為空）/ 改名（失效舊輸出；不受任何完成狀態限制）/ 軟刪封存 |
 | POST | `/{id}/restore` | 復原封存 |
 | POST | `/{id}/complete` | 標記全班完成（admin／該班目前老師）；完成後非 admin 內容寫入鎖定；不回填學生個別時間戳 |
 | POST | `/{id}/reopen` | 退回全班完成（admin 或該校／部門 scope supervisor）；同時清除全部學生的個別完成 |

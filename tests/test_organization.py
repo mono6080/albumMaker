@@ -1086,8 +1086,22 @@ def test_mid_term_roster_child_is_added_to_existing_project():
         )
         existing_student = project["students"][0]
 
+        def addable_children():
+            detail = client.get(f"/api/projects/{project['id']}")
+            assert_status(detail, 200)
+            return detail.json()["addable_roster_children"]
+
+        assert addable_children() == []
+
         # 相本開好之後才入班的孩子
         late_member = _add_members(client, classroom_id, ["王大明"])[0]
+        assert addable_children() == [
+            {"roster_child_id": late_member["roster_child_id"], "name": "王大明"}
+        ]
+        # 已完成的相本要先退回才能補人，所以不提示
+        assert_status(client.post(f"/api/projects/{project['id']}/complete"), 200)
+        assert addable_children() == []
+        assert_status(client.post(f"/api/projects/{project['id']}/reopen"), 200)
         response = client.post(
             f"/api/projects/{project['id']}/students/from-roster",
             json={"roster_child_ids": [late_member["roster_child_id"]]},
@@ -1101,6 +1115,7 @@ def test_mid_term_roster_child_is_added_to_existing_project():
         assert students[0]["id"] == existing_student["id"]
         assert students[0]["name"] == existing_student["name"]
         assert students[0]["roster_child_id"] == existing_student["roster_child_id"]
+        assert addable_children() == []
 
         db = SessionLocal()
         try:

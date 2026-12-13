@@ -2458,6 +2458,51 @@ def create_classroom_project(
             return _serialize_project(project)
 
 
+def _slot_taken_child_ids(db: Session, work_slot_id: int) -> set[int]:
+    """這一格已被任何相本收錄的孩子；已刪除（deleted_at）的相本不佔名額。"""
+    return {
+        int(child_id)
+        for (child_id,) in db.query(ProjectStudent.roster_child_id)
+        .join(Project, ProjectStudent.project_id == Project.id)
+        .filter(
+            Project.class_period_work_slot_id == work_slot_id,
+            Project.deleted_at.is_(None),
+            ProjectStudent.roster_child_id.isnot(None),
+        )
+        .all()
+    }
+
+
+def list_addable_roster_children(db: Session, project: Project) -> list[dict]:
+    """班級名單上還沒被這一格任何相本收錄、現在就能補進這一本的孩子。
+
+    已完成的相本內容鎖定，要先退回才能補人，所以回空清單。
+    """
+    if (
+        project.classroom_id is None
+        or project.class_period_work_slot_id is None
+        or project.completed_at is not None
+        or project.deleted_at is not None
+    ):
+        return []
+    taken_child_ids = _slot_taken_child_ids(db, int(project.class_period_work_slot_id))
+    members = (
+        db.query(ClassroomMember)
+        .options(selectinload(ClassroomMember.roster_child))
+        .filter(
+            ClassroomMember.classroom_id == project.classroom_id,
+            roster_carryover_condition(),
+        )
+        .order_by(ClassroomMember.started_at, ClassroomMember.id)
+        .all()
+    )
+    return [
+        {"roster_child_id": int(member.roster_child_id), "name": member.roster_child.name}
+        for member in members
+        if int(member.roster_child_id) not in taken_child_ids
+    ]
+
+
 def add_roster_children_to_project(
     db: Session,
     current_user: User,
@@ -2527,19 +2572,9 @@ def add_roster_children_to_project(
                     },
                 )
             # 同格既有相本收過的孩子不能再收一次，否則期末彙整會把他算成兩次。
-            # 已刪除（deleted_at）的相本不佔名額，與建立相本時同一條判準。
-            slot_taken_child_ids = {
-                int(child_id)
-                for (child_id,) in db.query(ProjectStudent.roster_child_id)
-                .join(Project, ProjectStudent.project_id == Project.id)
-                .filter(
-                    Project.class_period_work_slot_id
-                    == project.class_period_work_slot_id,
-                    Project.deleted_at.is_(None),
-                    ProjectStudent.roster_child_id.isnot(None),
-                )
-                .all()
-            }
+            slot_taken_child_ids = _slot_taken_child_ids(
+                db, int(project.class_period_work_slot_id)
+            )
             conflicting_ids = [
                 child_id
                 for child_id in requested_ids
@@ -2576,6 +2611,7 @@ def add_roster_children_to_project(
                     detail={
                         "code": "duplicate_active_child_name",
                         "names": duplicate_names,
+                        "message": f"這本相本已有同名的孩子：{'、'.join(duplicate_names)}",
                     },
                 )
             next_order_index = max(

@@ -58,6 +58,12 @@ export const transferStudents = (projectId, targetProjectId, studentIds) =>
     student_ids: studentIds,
   });
 
+/** 把名冊上還沒被這一期任何相本收錄的孩子補進這一本 */
+export const addRosterChildren = (projectId, rosterChildIds) =>
+  apiClient.post(`/projects/${projectId}/students/from-roster`, {
+    roster_child_ids: rosterChildIds,
+  });
+
 // ── 本期學生快照 ──────────────────────────────────────────────────────────────
 
 /** 設定或取消學生某頁的跳過旗標 */

@@ -427,3 +427,44 @@ test("class text progress combines eleven class fields with each student's last 
   await expect(page.getByText("全班文字齊", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "全班完成", exact: true })).toBeVisible();
 });
+
+
+test("teacher adds a mid-term child from the roster into an album that already exists", async ({ page }) => {
+  const layout = await loadFixtureLayout();
+  const templateName = `E2E 期中入學 ${Date.now()}`;
+  await loginViaApi(page);
+  const { templateId } = await createTemplateWithLayout(page, templateName, layout);
+  const project = await createProject(page, `${templateName} 相本`, templateId, ["原班生"]);
+
+  // 相本開好之後才進名冊的兩位
+  const membersResponse = await page.request.post(
+    `/api/organization/classrooms/${project.classroom_id}/members/batch`,
+    { data: { members: [{ name: "新來甲" }, { name: "新來乙" }] } },
+  );
+  expect(membersResponse.ok()).toBeTruthy();
+
+  await page.goto(`/projects/${project.id}/review`);
+  const notice = page.getByRole("region", { name: "名冊上還沒加入相本的孩子" });
+  await expect(notice).toContainText("名冊上有 2 位孩子還沒加入這一期的相本");
+  await notice.getByRole("button", { name: "加入相本" }).click();
+
+  const dialog = page.getByRole("dialog");
+  const confirmButton = dialog.getByRole("button", { name: "確認加入" });
+  // 加入後不能移除，所以不預先勾選
+  await expect(confirmButton).toBeDisabled();
+  await dialog.getByRole("checkbox", { name: "新來甲" }).check();
+  await confirmButton.click();
+  await expect(dialog).toBeHidden();
+  await expect(notice).toContainText("名冊上有 1 位孩子還沒加入這一期的相本");
+  await expect(notice).toContainText("新來乙");
+
+  const detail = await fetchProjectDetail(page, project.id);
+  expect(detail.students.map(student => student.name)).toEqual(["原班生", "新來甲"]);
+
+  // 全班完成後內容鎖定，不再提示補人
+  const completeResponse = await page.request.post(`/api/projects/${project.id}/complete`);
+  expect(completeResponse.ok()).toBeTruthy();
+  await page.reload();
+  await expect(page.getByText("✓ 全班完成")).toBeVisible();
+  await expect(notice).toHaveCount(0);
+});

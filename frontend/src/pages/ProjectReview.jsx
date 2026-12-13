@@ -16,6 +16,7 @@ import {
   reopenStudent,
 } from "../api/projectApi";
 import { fetchProjectTemplatePair } from "../api/templateApi";
+import AddRosterChildrenNotice from "../components/AddRosterChildrenNotice";
 import ConfirmModal from "../components/ConfirmModal";
 import StudentTransferModal from "../components/StudentTransferModal";
 import ResponsiveActionGroup, { responsiveActionItemClass } from "../components/ResponsiveActionGroup";
@@ -374,6 +375,14 @@ export default function ProjectReview() {
           </ResponsiveActionGroup>
         )}
       />
+
+      {canEditCurrentProject && (project.addable_roster_children ?? []).length > 0 && (
+        <AddRosterChildrenNotice
+          projectId={projectId}
+          rosterChildren={project.addable_roster_children}
+          onAdded={loadProject}
+        />
+      )}
 
       {project.students.length > 0 && (
         <ProjectReviewProgress

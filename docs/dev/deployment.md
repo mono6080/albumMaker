@@ -116,6 +116,19 @@ docker compose run --rm app python /app/scripts/backup_data.py restore \
 docker compose start app
 ```
 
+## 每日名冊同步
+
+`scripts/run_daily_roster_sync.sh` 在主機上執行（不在 image 裡），需要能跑 `docker exec`，
+所以掛在 root 的 crontab。行政系統的快照只存在兩個容器的 `/tmp`，結束時一律刪除。
+
+```cron
+0 2 * * * bash <repo>/scripts/run_daily_roster_sync.sh >> <repo>/roster_sync.log 2>&1
+```
+
+容器名稱不同時用 `UPSTREAM_CONTAINER`、`ALBUM_CONTAINER` 覆寫。執行結果在園所設定頁看；
+排程沒跑或腳本在產生快照時就失敗，該頁會標示「超過一天沒有更新」，細節再看 log。
+行為契約見 [websystem-roster-sync-v1](../specs/websystem-roster-sync-v1.md#implementation-slices)。
+
 ## 健康檢查與告警
 
 `GET /api/health` 會實際執行 SQLite `SELECT 1`；Docker image 亦每 30 秒透過

@@ -38,6 +38,7 @@ from services.organization_term_service import (
     update_term_reclassification_plan as update_term_reclassification_plan_use_case,
     validate_term_reclassification_plan as validate_term_reclassification_plan_use_case,
 )
+from services.roster_sync_report_service import get_roster_sync_status
 from services.student_input_policy import (
     STUDENT_ALBUM_NAME_MAX_LENGTH,
     STUDENT_SERIAL_MAX_LENGTH,
@@ -219,6 +220,12 @@ def get_organization_overview(
     _: User = Depends(require_role("admin")),
 ):
     return get_organization_overview_use_case(db)
+
+
+@router.get("/roster-sync")
+def get_roster_sync(_: User = Depends(require_role("admin"))):
+    """每日名冊同步的最近一次結果。"""
+    return get_roster_sync_status()
 
 
 @router.get("/my-classrooms")
