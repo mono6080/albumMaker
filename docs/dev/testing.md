@@ -77,6 +77,8 @@ npm run test:bundle-budget   # build 後驗首包嚴格低於重構基準
     自動拆合、class-backed identity anomaly（含封存相本）整本隔離與 append-only audit、
     identity resolution ledger／freeze trigger、名冊稱呼的既有／未來 Project 共用 authority、
     舊 editor 結束、schema constraint 與 migration 冪等
+  - `test_websystem_drift_report.py` / `test_websystem_roster_sync.py`：行政系統名冊的比對分類，
+    以及每日同步只自動加新生、不重複建檔、爆炸半徑中止有紀錄
   - `test_organization_term.py`：編班完整目標、revision/fingerprint、validate 零寫入、
     stale/invalid rollback、同時間原子套用，以及既有 Project/ProjectStudent/ACL invariant
   - `test_period_album_creation_lock.py`：期別建立鎖的開關與冪等、admin-only、學期結束後

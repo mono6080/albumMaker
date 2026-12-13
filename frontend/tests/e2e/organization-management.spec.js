@@ -1044,3 +1044,25 @@ test("class staffing and new-term reclassification preserve old project content 
   });
   expect(forbiddenGenericCreate.status()).toBe(405);
 });
+
+
+test("admin sees what the daily roster sync added and what still needs a decision", async ({ page }) => {
+  await loginViaApi(page);
+  await page.route("**/api/organization/roster-sync", route => route.fulfill({
+    json: {
+      ran_at: "2026-12-12T18:00:05+00:00",
+      is_stale: false,
+      error: null,
+      as_of: "2026-12-13",
+      pending: [{ kind: "名冊：應離園", detail: "離園生（DN0000001）目前在 安平校／四階A" }],
+      recent_joined: [{ joined_at: "2026-12-12T18:00:05+00:00", detail: "新來生（DN0000002）→ 湖美校／四階A" }],
+    },
+  }));
+  await page.goto("/admin/organization");
+
+  const panel = page.getByRole("region", { name: "行政系統名冊同步" });
+  await expect(panel).toContainText("正常");
+  await expect(panel).toContainText("待處理（1）");
+  await expect(panel).toContainText("離園生（DN0000001）");
+  await expect(panel).toContainText("新來生（DN0000002）→ 湖美校／四階A");
+});

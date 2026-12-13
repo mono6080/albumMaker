@@ -240,6 +240,7 @@ ROUTE_INVENTORY: dict[str, tuple[RouteSpec, ...]] = {
     "routers/organization.py": _routes(
         ("get", "/overview", "get_organization_overview"),
         ("get", "/my-classrooms", "get_my_classrooms"),
+        ("get", "/roster-sync", "get_roster_sync"),
         ("get", "/semesters", "list_semesters"),
         ("post", "/campuses", "create_campus"),
         ("patch", "/campuses/{campus_id}", "update_campus"),

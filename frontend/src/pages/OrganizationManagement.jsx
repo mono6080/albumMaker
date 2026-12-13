@@ -47,6 +47,7 @@ import {
 import CompositionTextarea from "../components/CompositionTextarea";
 import ConfirmModal from "../components/ConfirmModal";
 import FormModal from "../components/FormModal";
+import RosterSyncPanel from "../components/RosterSyncPanel";
 import {
   Badge,
   Button,
@@ -1583,6 +1584,8 @@ export default function OrganizationManagement() {
           </div>
         </Surface>
       )}
+
+      <RosterSyncPanel />
 
       {semesterPeriods.length > 0 && (
         <Surface as="section" aria-label="期別建立相本開關" className="mb-5">

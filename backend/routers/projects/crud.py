@@ -31,6 +31,7 @@ from services.project_student_service import (
 )
 from services.organization_service import (
     add_roster_children_to_project as add_roster_children_to_project_use_case,
+    list_addable_roster_children,
 )
 from services.student_transfer_service import transfer_students_between_projects
 from template_periods import department_label
@@ -168,6 +169,7 @@ def get_project(
             project, current_user, db, organization_scope
         ),
         "transfer_targets": transfer_targets,
+        "addable_roster_children": list_addable_roster_children(db, project),
         "students": [
             {
                 "id": student.id,

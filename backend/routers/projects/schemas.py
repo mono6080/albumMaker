@@ -68,6 +68,12 @@ class ProjectTransferTarget(BaseModel):
     student_count: int
 
 
+class AddableRosterChild(BaseModel):
+    """班級名單上有、但這一期還沒有任何相本收錄的孩子。"""
+    roster_child_id: int
+    name: str
+
+
 class ProjectDetail(BaseModel):
     """專案完整資訊（含所有學生）"""
     id: int
@@ -97,6 +103,8 @@ class ProjectDetail(BaseModel):
     permissions: ProjectPermissions
     # 同班級期別的其他相本；空清單代表沒有可搬移的去處
     transfer_targets: list[ProjectTransferTarget] = []
+    # 現在就能從名冊補進這一本的孩子；相本已完成時固定為空（要先退回）
+    addable_roster_children: list[AddableRosterChild] = []
 
 
 class StudentEditorStudentSummary(BaseModel):

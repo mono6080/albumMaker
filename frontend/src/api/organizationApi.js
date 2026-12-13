@@ -4,6 +4,10 @@ import { apiClient } from "./authApi.js";
 export const fetchOrganizationOverview = () =>
   apiClient.get("/organization/overview");
 
+/** 取得每日名冊同步的最近一次結果。 */
+export const fetchRosterSyncStatus = () =>
+  apiClient.get("/organization/roster-sync");
+
 /** 建立分校。 */
 export const createCampus = (params) =>
   apiClient.post("/organization/campuses", params);

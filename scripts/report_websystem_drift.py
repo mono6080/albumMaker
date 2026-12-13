@@ -239,6 +239,13 @@ def load_upstream_state(up: sqlite3.Connection, starts_on: str, as_of: str) -> d
 
 def diff(album: dict, upstream: dict) -> dict:
     auto, review = [], []
+    # 每個自動類別實際對應到哪些學號。寫入端只照這份做，不自己重新判斷——兩邊各判一次
+    # 的話，這裡列為待審的孩子會被寫入端照樣建檔。
+    auto_serials: dict[str, list[str]] = {}
+
+    def add_auto(kind: str, serial: str, detail: str) -> None:
+        auto.append((kind, detail))
+        auto_serials.setdefault(kind, []).append(serial)
 
     # ── 班級 ──────────────────────────────────────────────────────────────
     for key in sorted(set(upstream["rooms"]) - set(album["classrooms"])):
@@ -276,8 +283,11 @@ def diff(album: dict, upstream: dict) -> dict:
                     "，應回填學號而不是重建",
                 ))
                 continue
+            if (up_member["campus"], up_member["room"]) not in album["classrooms"]:
+                review.append(("名冊：應入班但相本沒有這個班", label))
+                continue
             known = album["serials"].get(serial)
-            auto.append(("名冊：應入班" if known else "名冊：新生應建檔並入班", label))
+            add_auto("名冊：應入班" if known else "名冊：新生應建檔並入班", serial, label)
             continue
         if (here["campus"], here["room"]) != (up_member["campus"], up_member["room"]):
             review.append((
@@ -286,17 +296,18 @@ def diff(album: dict, upstream: dict) -> dict:
                 f" {here['campus']}／{here['room']} → {up_member['campus']}／{up_member['room']}",
             ))
         if normalize_name(here["name"]) != normalize_name(up_member["name"]):
-            auto.append((
+            add_auto(
                 "名冊：姓名不符",
+                serial,
                 f"{serial} 相本「{here['name']}」 vs 行政「{up_member['name']}」",
-            ))
+            )
     for serial, here in sorted(album["members"].items()):
         if serial not in upstream["members"]:
             detail = f"{here['name']}（{serial}）目前在 {here['campus']}／{here['room']}"
             if serial in album.get("in_progress", set()):
                 review.append(("名冊：應離園但有製作中相本", detail))
             else:
-                auto.append(("名冊：應離園", detail))
+                add_auto("名冊：應離園", serial, detail)
 
     # ── 老師編制（一律待審：會即時改變四處權限判斷）────────────────────────
     for key, up_row in sorted(upstream["staffing"].items()):
@@ -318,7 +329,7 @@ def diff(album: dict, upstream: dict) -> dict:
                 "編制：應結束",
                 f"{here['display_name']}（{key[2]}）目前掛 {key[0]}／{key[1]}",
             ))
-    return {"auto": auto, "review": review}
+    return {"auto": auto, "auto_serials": auto_serials, "review": review}
 
 
 def main() -> None:
