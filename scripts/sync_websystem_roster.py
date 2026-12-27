@@ -40,6 +40,8 @@ for module_dir in (SCRIPTS_DIR.parent, SCRIPTS_DIR.parent / "backend", SCRIPTS_D
 from sqlalchemy import create_engine  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from database import utc_now  # noqa: E402
+
 from report_websystem_drift import (  # noqa: E402
     diff,
     load_album_state,
@@ -90,7 +92,9 @@ def apply_changes(
 
     呼叫端負責 commit／rollback。
     """
-    now = dt.datetime.now(dt.timezone.utc).isoformat(sep=" ", timespec="microseconds")
+    # 與 ORM 寫入的格式一致（naive UTC）。帶 `+00:00` 的值讀回來是 timezone-aware，
+    # 跟其他列一起比較就會 TypeError（學期匯出排序入班時間時壞過）
+    now = utc_now().isoformat(sep=" ", timespec="microseconds")
     log: list[str] = []
 
     # 姓名更正：以學號定位，改的是名冊項本身

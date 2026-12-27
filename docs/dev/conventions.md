@@ -93,6 +93,11 @@
   （缺前綴補上、重複前綴只留一份），因為停在舊版畫面的瀏覽器會送出沒有前綴的名稱；
   兩邊是跨語言鏡像，由 `tests/test_album_name_prefix.py` 與
   `frontend/tests/unit/album-name.test.mjs` 釘住
+- **DB 時間一律存 naive UTC**：ORM 用 `database.utc_now()`；腳本用 raw SQL 寫入時也要
+  用它產生字串，不可寫帶 `+00:00` 的值。SQLAlchemy 讀回帶後綴的值是 timezone-aware，
+  跟其他列一起比較就 TypeError。名冊同步曾這樣寫，學期匯出從 2026-08 壞到 12 月；
+  由 `tests/test_websystem_roster_sync.py` 釘住，舊資料由 migration
+  `_strip_utc_offset_from_roster_timestamps` 修正
 - **跨語言鏡像檔要互相指向**：無法共用程式碼的鏡像（如
   `photo_frame_geometry.py` ↔ `photoFrameGeometry.js`、`FONT_MAP` ↔
   `fonts.js`）檔頭必須注明對應檔與釘住它的測試

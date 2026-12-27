@@ -170,6 +170,45 @@ def test_daily_run_adds_new_children_and_only_lists_the_rest(school, monkeypatch
     assert len(get_roster_sync_status()["recent_joined"]) == 2
 
 
+def test_children_added_by_sync_do_not_break_semester_export(school, monkeypatch, tmp_path):
+    """同步寫入的時間要跟 API 寫入的一樣是 naive UTC。
+
+    曾經寫成帶 `+00:00` 的字串，讀回來是 timezone-aware；學期匯出依入班時間排序時
+    跟其他孩子一比就 TypeError，整個匯出頁打不開（2026-08 到 12 月的正式站）。
+    """
+    snapshot = tmp_path / "upstream.db"
+    _upstream_snapshot(snapshot, STARTS_ON, school["campus"], {
+        school["room"]: [
+            ("DN9000001", "留班生", STARTS_ON, ENDS_ON),
+            ("DN9000003", "新來生", STARTS_ON, ENDS_ON),
+        ],
+    })
+
+    _run(monkeypatch, snapshot, *DAILY, as_of=STARTS_ON)
+
+    with SessionLocal() as db:
+        members = db.query(ClassroomMember).filter(
+            ClassroomMember.classroom_id == school["classroom_id"]
+        ).all()
+        assert len(members) == 3
+        assert all(member.started_at.tzinfo is None for member in members)
+        assert all(member.roster_child.created_at.tzinfo is None for member in members)
+
+    client = school["client"]
+    semesters = client.get("/api/roster/semesters")
+    assert_status(semesters, 200)
+    term = next(term for term in semesters.json()["terms"] if term["periods"])
+    preview = client.get(
+        "/api/roster/semester-export",
+        params={
+            "semester_id": term["id"],
+            "period_ids": [period["template_period_id"] for period in term["periods"]],
+        },
+    )
+    assert_status(preview, 200)
+    assert "新來生" in preview.text
+
+
 def test_child_without_serial_is_never_created_twice(school, monkeypatch, tmp_path):
     """同班同名但相本這位沒學號：比對端列待審，寫入端也不准建檔。
 

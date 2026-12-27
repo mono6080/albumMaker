@@ -1453,3 +1453,64 @@ def test_term_scope_migration_rejects_foreign_key_drift_before_committing(tmp_pa
             ).scalar_one() == 1, "失敗路徑必須把 foreign_keys 還原"
     finally:
         migration_engine.dispose()
+
+
+def test_roster_timestamps_with_utc_offset_are_normalized(tmp_path):
+    """名冊同步曾寫入帶 `+00:00` 的時間，讀回來是 timezone-aware，學期匯出排序就壞。
+
+    遷移去掉後綴（值本來就是 UTC，時間點不變）、重跑不再動；已結束學期的名冊有
+    trigger 禁止修改，必須略過，否則啟動直接失敗。
+    """
+    import migrations
+
+    migration_engine = create_engine(
+        f"sqlite:///{(tmp_path / 'utc-offset.db').as_posix()}"
+    )
+    try:
+        with migration_engine.begin() as connection:
+            for statement in (
+                "CREATE TABLE semesters (id INTEGER PRIMARY KEY, status VARCHAR)",
+                "CREATE TABLE classrooms (id INTEGER PRIMARY KEY, semester_id INTEGER)",
+                "CREATE TABLE students (id INTEGER PRIMARY KEY, name VARCHAR, created_at DATETIME)",
+                "CREATE TABLE classroom_members (id INTEGER PRIMARY KEY, classroom_id INTEGER, "
+                "roster_child_id INTEGER, started_at DATETIME, ended_at DATETIME)",
+                """
+                CREATE TRIGGER freeze_closed_term BEFORE UPDATE ON classroom_members
+                WHEN EXISTS (
+                    SELECT 1 FROM classrooms JOIN semesters ON semesters.id = classrooms.semester_id
+                    WHERE classrooms.id = OLD.classroom_id AND semesters.status = 'closed'
+                )
+                BEGIN SELECT RAISE(ABORT, 'closed term roster members are immutable'); END
+                """,
+                "INSERT INTO semesters VALUES (1, 'closed'), (2, 'active')",
+                "INSERT INTO classrooms VALUES (1, 1), (2, 2)",
+                "INSERT INTO students VALUES "
+                "(1, '同步生', '2026-08-25 03:14:19.369632+00:00'), "
+                "(2, '原有生', '2026-08-04 08:10:40.301836')",
+                "INSERT INTO classroom_members VALUES "
+                "(1, 2, 1, '2026-08-25 03:14:19.369632+00:00', '2026-11-09 15:33:34.711702+00:00'), "
+                "(2, 2, 2, '2026-08-04 08:10:40.301836', NULL), "
+                "(3, 1, 1, '2026-02-01 00:00:00+00:00', NULL)",
+            ):
+                connection.execute(text(statement))
+
+        with migration_engine.connect() as connection:
+            migrations._strip_utc_offset_from_roster_timestamps(connection)
+            migrations._strip_utc_offset_from_roster_timestamps(connection)  # 重跑不出錯
+
+        with migration_engine.connect() as connection:
+            assert connection.execute(
+                text("SELECT id, created_at FROM students ORDER BY id")
+            ).all() == [
+                (1, "2026-08-25 03:14:19.369632"),
+                (2, "2026-08-04 08:10:40.301836"),
+            ]
+            assert connection.execute(
+                text("SELECT id, started_at, ended_at FROM classroom_members ORDER BY id")
+            ).all() == [
+                (1, "2026-08-25 03:14:19.369632", "2026-11-09 15:33:34.711702"),
+                (2, "2026-08-04 08:10:40.301836", None),
+                (3, "2026-02-01 00:00:00+00:00", None),  # 已結束學期，trigger 擋著，不動
+            ]
+    finally:
+        migration_engine.dispose()
