@@ -225,6 +225,7 @@ def run_migrations():
         _add_student_serial_column(connection)
         _add_classroom_sort_order_column(connection)
         _add_semester_period_album_creation_lock_columns(connection)
+        _strip_utc_offset_from_roster_timestamps(connection)
 
 
 def _retire_legacy_project_classroom_triggers(connection):
@@ -2550,6 +2551,50 @@ def _add_semester_period_album_creation_lock_columns(connection):
             ))
     if is_first_run:
         _backfill_closed_semester_period_locks(connection)
+    connection.commit()
+
+
+# 每日名冊同步（scripts/sync_websystem_roster.py）在 2026-12 以前寫入帶 `+00:00` 的時間。
+# SQLAlchemy 讀回來是 timezone-aware，跟其他 naive UTC 的列一起比較就 TypeError。
+_UTC_OFFSET_TIMESTAMP_COLUMNS = (
+    ("students", "created_at"),
+    ("classroom_members", "started_at"),
+    ("classroom_members", "ended_at"),
+)
+
+
+def _strip_utc_offset_from_roster_timestamps(connection):
+    """把名冊同步寫入的 `+00:00` 時間改成與 ORM 一致的 naive UTC。
+
+    值本來就是 UTC，去掉後綴不改變時間點；只挑還帶後綴的列，所以重跑不會再動。
+    已結束學期的名冊有 trigger 禁止修改，硬改會讓啟動失敗，所以略過（2026-12 查過，
+    正式資料帶後綴的列都在進行中的學期）。
+    """
+    for table_name, column_name in _UTC_OFFSET_TIMESTAMP_COLUMNS:
+        existing_columns = {
+            row[1]
+            for row in connection.execute(text(f"PRAGMA table_info({table_name})"))
+        }
+        if column_name not in existing_columns:
+            continue
+        closed_term_filter = (
+            """
+            AND classroom_id NOT IN (
+                SELECT classrooms.id
+                FROM classrooms
+                JOIN semesters ON semesters.id = classrooms.semester_id
+                WHERE semesters.status = 'closed'
+            )
+            """
+            if table_name == "classroom_members"
+            else ""
+        )
+        connection.execute(text(f"""
+            UPDATE {table_name}
+            SET {column_name} = substr({column_name}, 1, length({column_name}) - 6)
+            WHERE {column_name} LIKE '%+00:00'
+            {closed_term_filter}
+        """))
     connection.commit()
 
 
